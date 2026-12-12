@@ -1,0 +1,23 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Build
+        run: dotnet build TUI.csproj -c Release
+
+      - name: Self-test (no endpoint required)
+        run: .\bin\Release\net8.0\TUI.exe -SelfTest
+        shell: pwsh

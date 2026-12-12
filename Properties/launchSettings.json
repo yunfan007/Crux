@@ -1,0 +1,46 @@
+{
+  "profiles": {
+    "TUI（首运行向导）": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_NOLOGO": "1"
+      }
+    },
+    "TUI（跳过向导）": {
+      "commandName": "Project",
+      "commandLineArgs": "-SkipSetup -NoSplash",
+      "environmentVariables": {
+        "DOTNET_NOLOGO": "1"
+      }
+    },
+    "TUI（界面快照 · 设置中心）": {
+      "commandName": "Project",
+      "commandLineArgs": "-Demo -Overlay settings -Dump 120 34",
+      "environmentVariables": {
+        "DOTNET_NOLOGO": "1"
+      }
+    },
+    "TUI（Headless 冒烟）": {
+      "commandName": "Project",
+      "commandLineArgs": "-Headless /status /theme /fact list",
+      "environmentVariables": {
+        "DOTNET_NOLOGO": "1"
+      }
+    },
+    "TUI（自检）": {
+      "commandName": "Project",
+      "commandLineArgs": "-SelfTest",
+      "environmentVariables": {
+        "DOTNET_NOLOGO": "1"
+      }
+    },
+    "TUI（调试模式 · 需授权）": {
+      "commandName": "Project",
+      "commandLineArgs": "/TestMode",
+      "environmentVariables": {
+        "DOTNET_NOLOGO": "1"
+      }
+    }
+  },
+  "$schema": "https://json.schemastore.org/launchsettings.json"
+}

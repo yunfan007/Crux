@@ -1,0 +1,290 @@
+﻿using Crux.Models;
+
+namespace Crux.Storage;
+
+/// <summary>
+/// 目录定位。所有持久数据固定在「程序根\Data」下：
+/// 主程序用 Data\CSharp，工具共享 Data\tools；不读写 AppData、用户目录或工程内隐藏目录。
+/// </summary>
+public sealed class PathService
+{
+    public string ScriptDir { get; }
+    public string ProjectDir { get; }
+    public string LocalRoot { get; }
+    public string RunRoot { get; }
+    public string DataRoot { get; }
+    public string SessionsDir => Path.Combine(DataRoot, "sessions");
+    public string ExportsDir => Path.Combine(DataRoot, "exports");
+    public string VectorDir => Path.Combine(DataRoot, "vectorstore");
+    public string VectorIndexPath => Path.Combine(VectorDir, "index.bin");
+    public string VectorMetaPath => Path.Combine(VectorDir, "meta.sqlite");
+    public string ProjectionDbPath => Path.Combine(DataRoot, "facts.sqlite");
+    public string FactStorePath => Path.Combine(DataRoot, "facts.json");
+    public string ModelMetaPath => Path.Combine(DataRoot, "model-meta.json");
+    public string SettingsPath => Path.Combine(DataRoot, "llama-tui.settings.json");
+    public string LogPath => Path.Combine(DataRoot, "llama-tui.log");
+    public string ErrorLogPath => Path.Combine(DataRoot, "llama-tui.err");
+    public string NotesPath => Path.Combine(DataRoot, "notes.md");
+    public string TempDir => Path.Combine(DataRoot, "tmp");
+    public string ToolDataDir => Path.Combine(LocalRoot, "Data", "tools");
+    public string ModelsDir => Path.Combine(RunRoot, "models");
+
+    /// <summary>调试模式专用目录：用例、运行结果与审计日志都落在这里，不与正常会话混放。</summary>
+    public string DebugRoot => Path.Combine(DataRoot, "debug");
+    public string DebugCasesDir => Path.Combine(DebugRoot, "cases");
+    public string DebugRunsDir => Path.Combine(DebugRoot, "runs");
+    public string DebugAuditPath => Path.Combine(DebugRoot, "audit.log");
+    public string DebugTraceDir => Path.Combine(DebugRoot, "trace");
+    public string DebugBaselinePath => Path.Combine(DebugRoot, "baseline.json");
+
+    public PathService(string scriptDir = null, string dataRoot = null)
+    {
+        ScriptDir = scriptDir ?? AppContext.BaseDirectory;
+        ProjectDir = ResolveProjectDir(ScriptDir);
+        LocalRoot = ResolveLocalRoot(ScriptDir, ProjectDir);
+        RunRoot = ResolveRunRoot(ScriptDir);
+
+        DataRoot = !string.IsNullOrWhiteSpace(dataRoot)
+            ? Path.GetFullPath(dataRoot)
+            : Path.Combine(LocalRoot, "Data", "CSharp");
+    }
+
+    /// <summary>
+    /// 找到便携程序根（数据放在它的 Data\CSharp 下）。源码树里 csharp 只是实现目录，
+    /// 程序根取它的上级，两个实现才能共用同一份 Data；发布版认 powershell 标记目录 / Crux.cmd / TUI.cmd，保证数据跟着程序走。
+    /// </summary>
+    private static string ResolveLocalRoot(string scriptDir, string projectDir)
+    {
+        string sourceRoot = SourceTreeRoot(projectDir);
+        if (sourceRoot != null) return sourceRoot;
+
+        foreach (var start in new[] { scriptDir, Environment.CurrentDirectory })
+        {
+            var dir = new DirectoryInfo(start);
+            for (int i = 0; i < 10 && dir != null; i++)
+            {
+                if (File.Exists(Path.Combine(dir.FullName, "Crux.cmd")) ||
+                    File.Exists(Path.Combine(dir.FullName, "TUI.cmd")) ||
+                    Directory.Exists(Path.Combine(dir.FullName, "模型启动")))
+                    return dir.FullName;
+                dir = dir.Parent;
+            }
+        }
+        return projectDir;
+    }
+
+    private static readonly string[] ProjectFileNames = { "TUI.csproj", "Crux.csproj" };
+    /// <summary>
+    /// 识别仓库布局：工程目录名是 csharp，上级目录里还有 powershell 或 Data。
+    /// 命中时程序根取上级目录，否则按独立发布处理。
+    /// </summary>
+    private static string SourceTreeRoot(string projectDir)
+    {
+        if (string.IsNullOrEmpty(projectDir) || !HasProjectFile(projectDir)) return null;
+        string trimmed = projectDir.TrimEnd(Path.DirectorySeparatorChar);
+        if (!Path.GetFileName(trimmed).Equals("csharp", StringComparison.OrdinalIgnoreCase)) return null;
+
+        string parent = Path.GetDirectoryName(trimmed);
+        if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) return null;
+        bool sibling = Directory.Exists(Path.Combine(parent, "powershell")) || Directory.Exists(Path.Combine(parent, "Data"));
+        return sibling ? parent : null;
+    }
+
+
+    private static bool HasProjectFile(string dir) =>
+        !string.IsNullOrEmpty(dir) && ProjectFileNames.Any(n => File.Exists(Path.Combine(dir, n)));
+
+    /// <summary>向上寻找包含工程文件的目录；发布版没有工程文件时退回脚本目录。</summary>
+    private static string ResolveProjectDir(string scriptDir)
+    {
+        var dir = new DirectoryInfo(scriptDir);
+        for (int i = 0; i < 8 && dir != null; i++)
+        {
+            if (HasProjectFile(dir.FullName)) return dir.FullName;
+            dir = dir.Parent;
+        }
+        return scriptDir;
+    }
+
+    /// <summary>向上最多 6 层寻找含 models 目录的“运行根”，找不到则退回脚本目录。</summary>
+    private static string ResolveRunRoot(string scriptDir)
+    {
+        var dir = new DirectoryInfo(scriptDir);
+        for (int i = 0; i < 6 && dir != null; i++)
+        {
+            string models = Path.Combine(dir.FullName, "models");
+            if (Directory.Exists(models)) return dir.FullName;
+            dir = dir.Parent;
+        }
+        return scriptDir;
+    }
+
+    public void EnsureDirectories()
+    {
+        foreach (var d in new[] { DataRoot, SessionsDir, ExportsDir, VectorDir, TempDir, ToolDataDir })
+        {
+            try
+            {
+                Directory.CreateDirectory(d);
+            }
+            catch (Exception ex)
+            {
+                throw new TuiError("E9001", "目录创建失败", $"{d}：{ex.Message}", "检查磁盘权限");
+            }
+        }
+        CleanStaleTemp();
+        MigrateLegacySessions();
+    }
+
+    /// <summary>
+    /// 早期版本把数据写在工程目录的 Data 下，与现在的「程序根\Data\CSharp」不同。
+    /// 新目录还没有会话时把旧会话复制过来，避免升级后看不到历史对话；旧文件原位保留，不删除。
+    /// </summary>
+    private void MigrateLegacySessions()
+    {
+        try
+        {
+            string legacy = Path.Combine(ProjectDir, "Data");
+            if (!Directory.Exists(legacy)) return;
+            if (string.Equals(Path.GetFullPath(legacy).TrimEnd(Path.DirectorySeparatorChar),
+                    Path.GetFullPath(DataRoot).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+                return;
+            if (!Directory.Exists(SessionsDir) || Directory.EnumerateFiles(SessionsDir, "*.json").Any()) return;
+
+            string legacySessions = Path.Combine(legacy, "sessions");
+            if (!Directory.Exists(legacySessions)) return;
+
+            int copied = 0;
+            foreach (string file in Directory.EnumerateFiles(legacySessions, "*.json"))
+            {
+                try
+                {
+                    string target = Path.Combine(SessionsDir, Path.GetFileName(file));
+                    if (File.Exists(target)) continue;
+                    File.Copy(file, target);
+                    copied++;
+                }
+                catch
+                {
+                    // 单个文件复制失败不影响启动，下次启动还会重试
+                }
+            }
+            foreach (string name in new[] { "facts.json", "llama-tui.settings.json" })
+            {
+                try
+                {
+                    string from = Path.Combine(legacy, name);
+                    string to = Path.Combine(DataRoot, name);
+                    if (File.Exists(from) && !File.Exists(to)) File.Copy(from, to);
+                }
+                catch
+                {
+                    // 配置类文件迁移失败只影响外观，忽略
+                }
+            }
+            if (copied > 0)
+            {
+                try
+                {
+                    File.AppendAllText(LogPath, $"{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff} INFO - 已从旧目录迁移 {copied} 个会话{Environment.NewLine}");
+                }
+                catch
+                {
+                    // 日志写不了就算了
+                }
+            }
+        }
+        catch
+        {
+            // 迁移属于尽力而为，任何异常都不该阻断启动
+        }
+    }
+
+    /// <summary>调试模式额外需要的目录；正常启动不会创建，避免默认暴露入口。</summary>
+    public void EnsureDebugDirectories()
+    {
+        foreach (var d in new[] { DebugRoot, DebugCasesDir, DebugRunsDir, DebugTraceDir })
+        {
+            try
+            {
+                Directory.CreateDirectory(d);
+            }
+            catch (Exception ex)
+            {
+                throw new TuiError("E9001", "调试目录创建失败", $"{d}：{ex.Message}", "检查磁盘权限");
+            }
+        }
+    }
+
+    /// <summary>清理崩溃残留的临时文件；只删一天前的，避免误伤正在写入的原子文件。</summary>
+    private void CleanStaleTemp()
+    {
+        var cutoff = DateTime.Now.AddDays(-1);
+        foreach (string dir in new[] { TempDir, SessionsDir, ExportsDir })
+        {
+            try
+            {
+                foreach (string file in Directory.EnumerateFiles(dir, "*.tmp", SearchOption.TopDirectoryOnly))
+                {
+                    try
+                    {
+                        if (File.GetLastWriteTime(file) < cutoff) File.Delete(file);
+                    }
+                    catch { /* 被占用或权限不足时留给下次 */ }
+                }
+            }
+            catch { /* 目录不存在或被锁定时忽略 */ }
+        }
+    }
+
+
+    /// <summary>项目配置探测顺序：脚本目录 → 工程根 → 本地根 → 运行根 → 数据根。</summary>
+    public IEnumerable<string> ConfigCandidates()
+    {
+        yield return Path.Combine(ScriptDir, "router.config.json");
+        yield return Path.Combine(ProjectDir, "router.config.json");
+        yield return Path.Combine(LocalRoot, "router.config.json");
+        yield return Path.Combine(RunRoot, "router.config.json");
+        yield return Path.Combine(DataRoot, "router.config.json");
+    }
+
+    public string ResolveConfigPath(string explicitPath)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitPath))
+            return Path.GetFullPath(explicitPath);
+        foreach (var p in ConfigCandidates())
+            if (File.Exists(p)) return p;
+        return null;
+    }
+}
+
+/// <summary>原子写入工具：先写 .tmp 再改名覆盖，避免半截文件。</summary>
+public static class AtomicFile
+{
+    public static void Write(string path, string content)
+    {
+        string dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        string tmp = path + ".tmp";
+        File.WriteAllText(tmp, content, new System.Text.UTF8Encoding(false));
+        if (File.Exists(path))
+        {
+            // File.Replace 在同一卷上是原子的；失败时不要先删原文件，
+            // 否则一次移动失败就可能丢掉唯一一份会话。
+            try
+            {
+                File.Replace(tmp, path, null, true);
+                return;
+            }
+            catch (IOException)
+            {
+                // 目标被占用或跨卷时，改用覆盖移动；失败会抛回调用方，原文件仍然保留。
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // 只读/权限变化同样交给覆盖移动再试一次。
+            }
+        }
+        File.Move(tmp, path, true);
+    }
+}

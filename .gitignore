@@ -1,0 +1,23 @@
+# 编译产物
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# 运行时数据（由程序在 data/ 下生成，不随源码走）
+data/
+
+# 本地覆盖配置
+*.local.json
+.tools/
+
+# 本地工具缓存
+.workbuddy/
+
+# 内部文档：保留在本地，不随公开仓库分发
+内部说明书.md
+调试模式说明.md
+docs/snapshot.txt
+
+dist/
