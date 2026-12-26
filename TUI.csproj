@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Crux 终端工作台（C# 实现）。单工程、单入口，不依赖仓库内其它工程或生成脚本：
+    克隆到任意目录后 `dotnet build` / `dotnet run` 即可，产物为 TUI.exe。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <!-- 可执行文件名固定为 TUI.exe：与历史命令行形态保持一致。 -->
+    <AssemblyName>TUI</AssemblyName>
+    <RootNamespace>Crux</RootNamespace>
+
+    <Version>7.4.12</Version>
+    <AssemblyVersion>7.4.12.0</AssemblyVersion>
+    <FileVersion>7.4.12.0</FileVersion>
+
+    <Company>Dfrisc Club</Company>
+    <Product>Crux · 终端智能工作台</Product>
+    <Copyright>© 2026 Dfrisc Club</Copyright>
+    <NeutralLanguage>zh-Hans</NeutralLanguage>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+
+    <!-- 中文源码以 UTF-8 存储，禁止编译器按本地代码页猜测。 -->
+    <CodePage>65001</CodePage>
+    <Deterministic>true</Deterministic>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <InvariantGlobalization>false</InvariantGlobalization>
+
+    <!--
+      只声明 net8.0 目标框架，但允许在更高版本运行时上直接运行：
+      目标机只装了 .NET 9/10 时不必再安装 8.0 运行时。
+    -->
+    <RollForward>LatestMajor</RollForward>
+
+    <!--
+      分析器保持 SDK 默认档位：升到 latest-recommended 会新增两百余条风格告警，
+      淹没真正的缺陷。默认档位下的可靠规则足以覆盖空引用与资源释放问题。
+    -->
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <AnalysisMode>Default</AnalysisMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.0" />
+  </ItemGroup>
+
+</Project>
